@@ -1,0 +1,4 @@
+
+*.pyc
+outputs/features_cache.npz
+train/

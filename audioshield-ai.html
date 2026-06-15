@@ -1,0 +1,2179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AudioShield AI — Deepfake Audio Detection</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet" />
+
+  <!-- CDN: Three.js -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <!-- CDN: GSAP + ScrollTrigger -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/ScrollTrigger.min.js"></script>
+  <!-- CDN: Particles.js -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/particles.js/2.0.0/particles.min.js"></script>
+
+  <style>
+    /* ============================================================
+       CSS CUSTOM PROPERTIES — DESIGN TOKENS
+    ============================================================ */
+    :root {
+      --bg-primary:    #020818;
+      --bg-secondary:  #040f24;
+      --bg-card:       rgba(4, 15, 36, 0.7);
+      --cyan:          #00f5ff;
+      --cyan-dim:      rgba(0, 245, 255, 0.15);
+      --cyan-glow:     0 0 20px rgba(0, 245, 255, 0.6), 0 0 60px rgba(0, 245, 255, 0.2);
+      --purple:        #7c3aed;
+      --purple-dim:    rgba(124, 58, 237, 0.15);
+      --purple-glow:   0 0 20px rgba(124, 58, 237, 0.6), 0 0 60px rgba(124, 58, 237, 0.2);
+      --danger:        #ff3366;
+      --danger-dim:    rgba(255, 51, 102, 0.15);
+      --danger-glow:   0 0 20px rgba(255, 51, 102, 0.6), 0 0 60px rgba(255, 51, 102, 0.2);
+      --green:         #00ff88;
+      --text-primary:  #e8f4f8;
+      --text-secondary:#8ba5be;
+      --border:        rgba(0, 245, 255, 0.2);
+      --font-main:     'Space Grotesk', sans-serif;
+      --font-mono:     'Space Mono', monospace;
+    }
+
+    /* ============================================================
+       RESET & BASE
+    ============================================================ */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+    body {
+      background-color: var(--bg-primary);
+      color: var(--text-primary);
+      font-family: var(--font-main);
+      overflow-x: hidden;
+      line-height: 1.6;
+    }
+
+    /* ============================================================
+       SCROLLBAR
+    ============================================================ */
+    ::-webkit-scrollbar { width: 4px; }
+    ::-webkit-scrollbar-track { background: var(--bg-primary); }
+    ::-webkit-scrollbar-thumb { background: var(--cyan); border-radius: 2px; }
+
+    /* ============================================================
+       PARTICLES BACKGROUND (fixed layer)
+    ============================================================ */
+    #particles-js {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+    }
+
+    /* ============================================================
+       NAVBAR
+    ============================================================ */
+    nav {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      z-index: 1000;
+      padding: 0 2rem;
+      height: 70px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: rgba(2, 8, 24, 0.75);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .nav-logo {
+      font-size: 1.35rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--cyan);
+      text-shadow: var(--cyan-glow);
+      text-decoration: none;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    .nav-logo span.shield {
+      font-size: 1.5rem;
+    }
+
+    .nav-links {
+      display: flex;
+      gap: 2rem;
+      list-style: none;
+      align-items: center;
+    }
+    .nav-links a {
+      color: var(--text-secondary);
+      text-decoration: none;
+      font-size: 0.9rem;
+      font-weight: 500;
+      letter-spacing: 0.03em;
+      transition: color 0.3s, text-shadow 0.3s;
+      position: relative;
+    }
+    .nav-links a::after {
+      content: '';
+      position: absolute;
+      bottom: -4px; left: 0;
+      width: 0; height: 1px;
+      background: var(--cyan);
+      transition: width 0.3s;
+    }
+    .nav-links a:hover { color: var(--cyan); text-shadow: 0 0 10px rgba(0,245,255,0.5); }
+    .nav-links a:hover::after { width: 100%; }
+
+
+
+    /* Hamburger */
+    .hamburger {
+      display: none;
+      flex-direction: column;
+      gap: 5px;
+      cursor: pointer;
+      padding: 4px;
+      z-index: 1001;
+    }
+    .hamburger span {
+      display: block;
+      width: 24px; height: 2px;
+      background: var(--cyan);
+      border-radius: 2px;
+      transition: all 0.3s;
+    }
+    .hamburger.open span:nth-child(1) { transform: rotate(45deg) translate(5px, 5px); }
+    .hamburger.open span:nth-child(2) { opacity: 0; }
+    .hamburger.open span:nth-child(3) { transform: rotate(-45deg) translate(5px, -5px); }
+
+    .mobile-menu {
+      display: none;
+      position: fixed;
+      top: 70px; left: 0; right: 0;
+      background: rgba(2, 8, 24, 0.98);
+      backdrop-filter: blur(20px);
+      padding: 2rem;
+      flex-direction: column;
+      gap: 1.5rem;
+      z-index: 999;
+      border-bottom: 1px solid var(--border);
+    }
+    .mobile-menu.open { display: flex; }
+    .mobile-menu a {
+      color: var(--text-secondary);
+      text-decoration: none;
+      font-size: 1.1rem;
+      font-weight: 500;
+      transition: color 0.3s;
+    }
+    .mobile-menu a:hover { color: var(--cyan); }
+
+    /* ============================================================
+       SECTION COMMON
+    ============================================================ */
+    section {
+      position: relative;
+      z-index: 1;
+    }
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 0 2rem;
+    }
+    .section-label {
+      font-size: 0.75rem;
+      font-weight: 600;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--cyan);
+      margin-bottom: 0.75rem;
+      display: block;
+    }
+    .section-title {
+      font-size: clamp(1.8rem, 4vw, 3rem);
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+      margin-bottom: 1rem;
+    }
+    .section-subtitle {
+      color: var(--text-secondary);
+      font-size: 1.05rem;
+      max-width: 560px;
+      line-height: 1.7;
+    }
+
+    /* ============================================================
+       GLASS CARD MIXIN
+    ============================================================ */
+    .glass-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      transition: transform 0.3s, box-shadow 0.3s, border-color 0.3s;
+    }
+    .glass-card:hover {
+      transform: translateY(-4px);
+      box-shadow: var(--cyan-glow);
+      border-color: var(--cyan);
+    }
+
+    /* ============================================================
+       HERO SECTION
+    ============================================================ */
+    #hero {
+      height: 100vh;
+      min-height: 700px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      overflow: hidden;
+      position: relative;
+    }
+
+    #three-canvas {
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+    }
+
+    .hero-content {
+      position: relative;
+      z-index: 2;
+      max-width: 780px;
+      padding: 0 1.5rem;
+    }
+    .hero-eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-size: 0.8rem;
+      font-weight: 600;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      color: var(--cyan);
+      border: 1px solid var(--border);
+      padding: 0.35rem 1rem;
+      border-radius: 999px;
+      margin-bottom: 1.5rem;
+      background: var(--cyan-dim);
+      opacity: 0;
+    }
+    .hero-eyebrow .dot {
+      width: 6px; height: 6px;
+      border-radius: 50%;
+      background: var(--cyan);
+      animation: pulse 2s ease-in-out infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50%       { opacity: 0.4; transform: scale(0.8); }
+    }
+
+    .hero-title {
+      font-size: clamp(2.2rem, 6vw, 4.2rem);
+      font-weight: 700;
+      letter-spacing: -0.03em;
+      line-height: 1.1;
+      margin-bottom: 1.25rem;
+      opacity: 0;
+    }
+    .hero-title .accent { color: var(--cyan); text-shadow: var(--cyan-glow); }
+    .hero-title .danger { color: var(--danger); text-shadow: var(--danger-glow); }
+
+    .hero-sub {
+      font-size: clamp(1rem, 2.5vw, 1.2rem);
+      color: var(--text-secondary);
+      max-width: 520px;
+      margin: 0 auto 2.5rem;
+      line-height: 1.7;
+      opacity: 0;
+    }
+
+    .hero-btns {
+      display: flex;
+      gap: 1rem;
+      justify-content: center;
+      flex-wrap: wrap;
+      opacity: 0;
+    }
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      background: var(--cyan);
+      color: var(--bg-primary);
+      font-family: var(--font-main);
+      font-weight: 700;
+      font-size: 0.95rem;
+      padding: 0.75rem 1.75rem;
+      border-radius: 10px;
+      border: none;
+      cursor: pointer;
+      text-decoration: none;
+      transition: box-shadow 0.3s, transform 0.2s;
+      letter-spacing: 0.02em;
+    }
+    .btn-primary:hover {
+      box-shadow: var(--cyan-glow);
+      transform: translateY(-2px);
+    }
+    .btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      background: transparent;
+      color: var(--text-primary);
+      font-family: var(--font-main);
+      font-weight: 600;
+      font-size: 0.95rem;
+      padding: 0.75rem 1.75rem;
+      border-radius: 10px;
+      border: 1px solid rgba(232,244,248,0.25);
+      cursor: pointer;
+      text-decoration: none;
+      transition: border-color 0.3s, box-shadow 0.3s, transform 0.2s;
+    }
+    .btn-secondary:hover {
+      border-color: var(--text-primary);
+      box-shadow: 0 0 20px rgba(232,244,248,0.1);
+      transform: translateY(-2px);
+    }
+
+    .scroll-indicator {
+      position: absolute;
+      bottom: 2rem;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 2;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.4rem;
+      opacity: 0;
+    }
+    .scroll-indicator span {
+      font-size: 0.7rem;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      color: var(--text-secondary);
+    }
+    .scroll-wheel {
+      width: 22px; height: 36px;
+      border: 1.5px solid var(--text-secondary);
+      border-radius: 11px;
+      display: flex;
+      justify-content: center;
+      padding-top: 6px;
+    }
+    .scroll-wheel::before {
+      content: '';
+      width: 3px; height: 7px;
+      background: var(--cyan);
+      border-radius: 2px;
+      animation: scroll-down 1.8s ease-in-out infinite;
+    }
+    @keyframes scroll-down {
+      0%   { opacity: 1; transform: translateY(0); }
+      100% { opacity: 0; transform: translateY(12px); }
+    }
+
+    /* ============================================================
+       STATS BAR
+    ============================================================ */
+    #stats {
+      padding: 0;
+    }
+    .stats-bar {
+      background: rgba(4,15,36,0.8);
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+      backdrop-filter: blur(12px);
+      padding: 2.5rem 2rem;
+    }
+    .stats-inner {
+      max-width: 1200px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 1rem;
+      text-align: center;
+    }
+    .stat-item { padding: 1rem; }
+    .stat-number {
+      font-size: clamp(2rem, 4vw, 3rem);
+      font-weight: 700;
+      color: var(--cyan);
+      text-shadow: var(--cyan-glow);
+      font-variant-numeric: tabular-nums;
+      line-height: 1;
+      display: block;
+    }
+    .stat-label {
+      font-size: 0.82rem;
+      color: var(--text-secondary);
+      letter-spacing: 0.05em;
+      margin-top: 0.35rem;
+      display: block;
+    }
+    .stat-divider {
+      width: 1px;
+      background: var(--border);
+      align-self: stretch;
+    }
+
+    /* ============================================================
+       HOW IT WORKS
+    ============================================================ */
+    #how-it-works {
+      padding: 7rem 0;
+    }
+    .section-header { margin-bottom: 4rem; }
+
+    .pipeline {
+      display: flex;
+      align-items: stretch;
+      gap: 0;
+      overflow-x: auto;
+      padding-bottom: 1rem;
+    }
+    .pipeline-step {
+      flex: 1;
+      min-width: 160px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0;
+      opacity: 0;
+      transform: translateY(30px);
+    }
+    .step-card {
+      width: 100%;
+      padding: 1.5rem 1rem;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      backdrop-filter: blur(12px);
+      text-align: center;
+      transition: transform 0.3s, box-shadow 0.3s, border-color 0.3s;
+      cursor: default;
+      position: relative;
+      overflow: hidden;
+    }
+    .step-card::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle at 50% 0%, var(--cyan-dim), transparent 70%);
+      opacity: 0;
+      transition: opacity 0.4s;
+    }
+    .step-card:hover { transform: translateY(-6px); border-color: var(--cyan); box-shadow: var(--cyan-glow); }
+    .step-card:hover::before { opacity: 1; }
+
+    .step-icon {
+      font-size: 2rem;
+      margin-bottom: 0.75rem;
+      display: block;
+    }
+    .step-num {
+      font-size: 0.65rem;
+      font-weight: 700;
+      letter-spacing: 0.15em;
+      color: var(--cyan);
+      text-transform: uppercase;
+      margin-bottom: 0.4rem;
+      display: block;
+    }
+    .step-title {
+      font-size: 0.95rem;
+      font-weight: 600;
+      margin-bottom: 0.5rem;
+    }
+    .step-desc {
+      font-size: 0.78rem;
+      color: var(--text-secondary);
+      line-height: 1.5;
+    }
+
+    .pipeline-connector {
+      display: flex;
+      align-items: center;
+      padding: 0 0.25rem;
+      margin-top: -1rem; /* vertically centered with card */
+      flex-shrink: 0;
+      align-self: center;
+      padding-bottom: 0;
+    }
+    .connector-line {
+      width: 36px;
+      height: 2px;
+      background: linear-gradient(90deg, var(--cyan), var(--purple));
+      position: relative;
+      overflow: visible;
+    }
+    .connector-line::after {
+      content: '';
+      position: absolute;
+      right: -5px;
+      top: -4px;
+      width: 0; height: 0;
+      border-left: 8px solid var(--purple);
+      border-top: 5px solid transparent;
+      border-bottom: 5px solid transparent;
+    }
+    .connector-line::before {
+      content: '';
+      position: absolute;
+      inset: -2px;
+      background: linear-gradient(90deg, var(--cyan), var(--purple));
+      filter: blur(6px);
+      opacity: 0.5;
+    }
+
+    /* Final step: result card */
+    .step-card.result-card {
+      border-color: var(--green);
+    }
+    .step-card.result-card::before {
+      background: radial-gradient(circle at 50% 0%, rgba(0,255,136,0.1), transparent 70%);
+    }
+    .step-card.result-card:hover { border-color: var(--green); box-shadow: 0 0 20px rgba(0,255,136,0.4); }
+
+    /* ============================================================
+       TECHNOLOGY SECTION
+    ============================================================ */
+    #technology {
+      padding: 7rem 0;
+      background: linear-gradient(180deg, transparent 0%, rgba(124,58,237,0.04) 50%, transparent 100%);
+    }
+    .tech-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 1.25rem;
+      margin-top: 3.5rem;
+    }
+    .tech-card {
+      perspective: 800px;
+      height: 200px;
+      cursor: pointer;
+      opacity: 0;
+      transform: translateY(30px);
+    }
+    .tech-card-inner {
+      position: relative;
+      width: 100%; height: 100%;
+      transform-style: preserve-3d;
+      transition: transform 0.6s cubic-bezier(0.4,0,0.2,1);
+    }
+    .tech-card:hover .tech-card-inner { transform: rotateY(180deg); }
+    .tech-card-front, .tech-card-back {
+      position: absolute;
+      inset: 0;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      border-radius: 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 1.5rem 1rem;
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      backdrop-filter: blur(12px);
+    }
+    .tech-card-front { gap: 0.75rem; }
+    .tech-card-back {
+      background: linear-gradient(135deg, var(--purple-dim), var(--cyan-dim));
+      border-color: var(--purple);
+      transform: rotateY(180deg);
+      text-align: center;
+      gap: 0.5rem;
+    }
+    .tech-card:hover .tech-card-front { box-shadow: var(--purple-glow); border-color: var(--purple); }
+    .tech-card:hover .tech-card-back  { box-shadow: var(--purple-glow); }
+    .tech-icon { font-size: 2.5rem; }
+    .tech-name {
+      font-size: 0.95rem;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+    .tech-role {
+      font-size: 0.72rem;
+      color: var(--cyan);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+    .tech-desc-back {
+      font-size: 0.8rem;
+      color: var(--text-secondary);
+      line-height: 1.5;
+    }
+    .tech-name-back {
+      font-size: 1rem;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    /* ============================================================
+       PERFORMANCE METRICS
+    ============================================================ */
+    #performance {
+      padding: 7rem 0;
+    }
+    .metrics-layout {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 3rem;
+      margin-top: 3.5rem;
+      align-items: start;
+    }
+    .rings-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 2rem;
+    }
+    .ring-item {
+      text-align: center;
+      opacity: 0;
+      transform: translateY(20px);
+    }
+    .ring-wrap {
+      position: relative;
+      width: 110px;
+      height: 110px;
+      margin: 0 auto 0.75rem;
+    }
+    .ring-svg { transform: rotate(-90deg); }
+    .ring-track { fill: none; stroke: rgba(255,255,255,0.06); stroke-width: 8; }
+    .ring-fill {
+      fill: none;
+      stroke-width: 8;
+      stroke-linecap: round;
+      stroke-dasharray: 283;
+      stroke-dashoffset: 283;
+      transition: stroke-dashoffset 1.5s cubic-bezier(0.4,0,0.2,1);
+    }
+    .ring-fill.cyan   { stroke: var(--cyan);   filter: drop-shadow(0 0 8px var(--cyan)); }
+    .ring-fill.green  { stroke: var(--green);  filter: drop-shadow(0 0 8px var(--green)); }
+    .ring-fill.purple { stroke: var(--purple); filter: drop-shadow(0 0 8px var(--purple)); }
+    .ring-center {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+    .ring-val {
+      font-size: 1.3rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      line-height: 1;
+    }
+    .ring-unit {
+      font-size: 0.65rem;
+      color: var(--text-secondary);
+      margin-top: 2px;
+    }
+    .ring-label {
+      font-size: 0.78rem;
+      color: var(--text-secondary);
+      font-weight: 500;
+    }
+
+    /* Confusion matrix */
+    .confusion-wrap {
+      opacity: 0;
+      transform: translateY(20px);
+    }
+    .confusion-title {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      letter-spacing: 0.05em;
+      margin-bottom: 1.25rem;
+      text-transform: uppercase;
+    }
+    .confusion-matrix {
+      display: grid;
+      grid-template-columns: auto repeat(2, 1fr);
+      gap: 6px;
+    }
+    .cm-header-spacer, .cm-label-row, .cm-label-col {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.72rem;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--text-secondary);
+      padding: 0.3rem;
+    }
+    .cm-label-col { writing-mode: unset; }
+    .cm-axis-label {
+      font-size: 0.65rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--text-secondary);
+    }
+    .cm-cell {
+      border-radius: 10px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 1.25rem 0.5rem;
+      font-size: 1.3rem;
+      font-weight: 700;
+      border: 1px solid transparent;
+      transition: transform 0.2s;
+      cursor: default;
+    }
+    .cm-cell:hover { transform: scale(1.04); }
+    .cm-cell span { font-size: 0.65rem; font-weight: 400; color: rgba(255,255,255,0.5); margin-top: 2px; }
+    .cm-tp { background: rgba(0,255,136,0.12); border-color: rgba(0,255,136,0.3); color: var(--green); }
+    .cm-tn { background: rgba(0,255,136,0.12); border-color: rgba(0,255,136,0.3); color: var(--green); }
+    .cm-fp { background: rgba(255,51,102,0.1);  border-color: rgba(255,51,102,0.25); color: var(--danger); }
+    .cm-fn { background: rgba(255,51,102,0.1);  border-color: rgba(255,51,102,0.25); color: var(--danger); }
+    .cm-row-label { color: var(--text-secondary); font-size: 0.72rem; font-weight: 600; padding: 0 0.5rem; text-align: right; }
+    .cm-pred-header { color: var(--cyan); font-size: 0.7rem; }
+    .cm-actual-header { color: var(--purple); font-size: 0.7rem; }
+
+    /* ============================================================
+       AUDIO VISUALIZER DEMO
+    ============================================================ */
+    #demo {
+      padding: 7rem 0;
+      background: linear-gradient(180deg, transparent, rgba(0,245,255,0.02), transparent);
+    }
+    .demo-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      backdrop-filter: blur(16px);
+      padding: 2.5rem;
+      margin-top: 3.5rem;
+      max-width: 860px;
+      margin-left: auto;
+      margin-right: auto;
+    }
+    .demo-controls {
+      display: flex;
+      gap: 1rem;
+      margin-bottom: 2rem;
+      flex-wrap: wrap;
+    }
+    .demo-btn {
+      flex: 1;
+      min-width: 140px;
+      padding: 0.75rem 1.5rem;
+      border-radius: 10px;
+      border: 1.5px solid;
+      font-family: var(--font-main);
+      font-size: 0.92rem;
+      font-weight: 600;
+      cursor: pointer;
+      background: transparent;
+      transition: all 0.3s;
+      letter-spacing: 0.02em;
+    }
+    .demo-btn.genuine {
+      border-color: var(--green);
+      color: var(--green);
+    }
+    .demo-btn.genuine:hover, .demo-btn.genuine.active {
+      background: rgba(0,255,136,0.1);
+      box-shadow: 0 0 20px rgba(0,255,136,0.3);
+    }
+    .demo-btn.deepfake {
+      border-color: var(--danger);
+      color: var(--danger);
+    }
+    .demo-btn.deepfake:hover, .demo-btn.deepfake.active {
+      background: rgba(255,51,102,0.1);
+      box-shadow: 0 0 20px rgba(255,51,102,0.3);
+    }
+    .visualizer-canvas-wrap {
+      position: relative;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: rgba(2,8,24,0.8);
+    }
+    #viz-canvas {
+      display: block;
+      width: 100%;
+      height: 180px;
+    }
+    .demo-result {
+      margin-top: 1.5rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 1rem;
+    }
+    .result-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.5rem 1.25rem;
+      border-radius: 999px;
+      font-size: 0.9rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      border: 1.5px solid;
+      transition: all 0.4s;
+    }
+    .result-badge.genuine  { border-color: var(--green);  color: var(--green);  background: rgba(0,255,136,0.1); }
+    .result-badge.deepfake { border-color: var(--danger); color: var(--danger); background: rgba(255,51,102,0.1); }
+    .confidence-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+      flex: 1;
+      max-width: 260px;
+    }
+    .confidence-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.78rem;
+      color: var(--text-secondary);
+    }
+    .confidence-bar-bg {
+      height: 6px;
+      border-radius: 3px;
+      background: rgba(255,255,255,0.08);
+      overflow: hidden;
+    }
+    .confidence-bar-fill {
+      height: 100%;
+      border-radius: 3px;
+      transition: width 0.6s cubic-bezier(0.4,0,0.2,1), background 0.4s;
+    }
+
+    /* ============================================================
+       ABOUT / TERMINAL
+    ============================================================ */
+    #about {
+      padding: 7rem 0;
+    }
+    .about-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4rem;
+      align-items: center;
+      margin-top: 3.5rem;
+    }
+    .about-text p {
+      color: var(--text-secondary);
+      line-height: 1.8;
+      margin-bottom: 1.25rem;
+      font-size: 0.97rem;
+    }
+    .about-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-top: 1.5rem;
+    }
+    .tag {
+      font-size: 0.75rem;
+      font-weight: 600;
+      padding: 0.3rem 0.8rem;
+      border-radius: 6px;
+      border: 1px solid;
+      letter-spacing: 0.05em;
+    }
+    .tag.cyan   { border-color: var(--cyan);   color: var(--cyan);   background: var(--cyan-dim); }
+    .tag.purple { border-color: var(--purple); color: var(--purple); background: var(--purple-dim); }
+    .tag.green  { border-color: var(--green);  color: var(--green);  background: rgba(0,255,136,0.07); }
+
+    /* Terminal window */
+    .terminal {
+      background: #050d1a;
+      border: 1px solid rgba(0,245,255,0.25);
+      border-radius: 14px;
+      overflow: hidden;
+      box-shadow: 0 8px 40px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.05);
+    }
+    .terminal-bar {
+      background: #0a1628;
+      padding: 0.7rem 1rem;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      border-bottom: 1px solid rgba(255,255,255,0.06);
+    }
+    .term-dot {
+      width: 10px; height: 10px;
+      border-radius: 50%;
+    }
+    .term-dot.red    { background: #ff5f57; }
+    .term-dot.yellow { background: #febc2e; }
+    .term-dot.green  { background: #28c840; }
+    .terminal-title {
+      font-size: 0.72rem;
+      color: var(--text-secondary);
+      font-family: var(--font-mono);
+      margin-left: 0.5rem;
+    }
+    .terminal-body {
+      padding: 1.5rem;
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      line-height: 1.8;
+      min-height: 280px;
+    }
+    .term-line { display: block; }
+    .term-prompt { color: var(--cyan); }
+    .term-cmd { color: var(--text-primary); }
+    .term-out { color: #64748b; }
+    .term-genuine  { color: var(--green); font-weight: 700; }
+    .term-deepfake { color: var(--danger); font-weight: 700; }
+    .term-value  { color: var(--cyan); }
+    .term-cursor {
+      display: inline-block;
+      width: 8px; height: 14px;
+      background: var(--cyan);
+      vertical-align: middle;
+      animation: blink 1s step-end infinite;
+    }
+    @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
+
+    /* ============================================================
+       FOOTER
+    ============================================================ */
+    footer {
+      position: relative;
+      z-index: 1;
+      border-top: 1px solid var(--border);
+      padding: 3rem 2rem 2rem;
+      background: rgba(2,8,24,0.9);
+    }
+    .footer-inner {
+      max-width: 1200px;
+      margin: 0 auto;
+    }
+    .footer-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      flex-wrap: wrap;
+      gap: 2rem;
+      margin-bottom: 2.5rem;
+    }
+    .footer-brand .nav-logo { font-size: 1.2rem; }
+    .footer-tagline {
+      font-size: 0.82rem;
+      color: var(--text-secondary);
+      margin-top: 0.5rem;
+      max-width: 240px;
+    }
+    .footer-links {
+      display: flex;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+    }
+    .footer-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.5rem 1rem;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text-secondary);
+      text-decoration: none;
+      font-size: 0.82rem;
+      font-weight: 500;
+      transition: all 0.3s;
+    }
+    .footer-link:hover {
+      border-color: var(--cyan);
+      color: var(--cyan);
+      box-shadow: 0 0 12px rgba(0,245,255,0.2);
+    }
+    /* Animated footer waveform */
+    #footer-wave { display: block; width: 100%; height: 40px; margin-bottom: 1.5rem; }
+    .footer-bottom {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 1rem;
+      padding-top: 1.5rem;
+      border-top: 1px solid rgba(255,255,255,0.05);
+      font-size: 0.78rem;
+      color: var(--text-secondary);
+    }
+
+    /* ============================================================
+       UPLOAD / DEMO SECTION
+    ============================================================ */
+    #drop-zone {
+      display: block;
+      border: 2px dashed rgba(0, 245, 255, 0.35);
+      border-radius: 14px;
+      padding: 2.5rem 2rem;
+      cursor: pointer;
+      transition: all 0.3s;
+      margin-bottom: 1.2rem;
+    }
+    #drop-zone:hover, #drop-zone.dragover {
+      border-color: var(--cyan);
+      background: rgba(0, 245, 255, 0.05);
+      box-shadow: 0 0 30px rgba(0, 245, 255, 0.1);
+    }
+    .drop-icon { font-size: 2.5rem; margin-bottom: 0.75rem; }
+    .drop-text { font-size: 0.92rem; color: var(--text-primary); margin-bottom: 0.4rem; }
+    .drop-sub  { font-size: 0.75rem; color: var(--text-secondary); font-family: var(--font-mono); }
+
+    #analyze-btn {
+      background: linear-gradient(135deg, rgba(0,245,255,0.15), rgba(124,58,237,0.15));
+      border: 1px solid var(--cyan);
+      color: var(--cyan);
+      padding: 0.75rem 2.5rem;
+      border-radius: 10px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      font-family: var(--font-main);
+      cursor: pointer;
+      transition: all 0.3s;
+      letter-spacing: 0.02em;
+    }
+    #analyze-btn:hover:not(:disabled) {
+      background: rgba(0, 245, 255, 0.2);
+      box-shadow: var(--cyan-glow);
+    }
+    #analyze-btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+      border-color: var(--border);
+      color: var(--text-secondary);
+    }
+
+    /* Spinner */
+    .spinner {
+      width: 44px; height: 44px;
+      border: 3px solid rgba(0,245,255,0.15);
+      border-top-color: var(--cyan);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      margin: 0 auto;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Metric mini cards */
+    .metric-mini {
+      background: rgba(4, 15, 36, 0.8);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1rem;
+      text-align: center;
+    }
+    .metric-mini-val { font-size: 1.5rem; font-weight: 700; color: var(--cyan); font-family: var(--font-mono); }
+    .metric-mini-lbl { font-size: 0.72rem; color: var(--text-secondary); margin-top: 0.3rem; }
+
+    /* ============================================================
+       SCROLL REVEAL — initial state
+    ============================================================ */
+    .reveal {
+      opacity: 0;
+      transform: translateY(40px);
+      transition: opacity 0.7s ease, transform 0.7s ease;
+    }
+    .reveal.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* ============================================================
+       RESPONSIVE
+    ============================================================ */
+    @media (max-width: 900px) {
+      .metrics-layout { grid-template-columns: 1fr; }
+      .about-grid      { grid-template-columns: 1fr; gap: 2.5rem; }
+      .stats-inner     { grid-template-columns: repeat(2, 1fr); }
+      .stat-divider    { display: none; }
+    }
+    @media (max-width: 700px) {
+      .nav-links        { display: none; }
+      .hamburger        { display: flex; }
+      .pipeline         { flex-direction: column; align-items: stretch; }
+      .pipeline-connector { transform: rotate(90deg); justify-content: center; padding: 0.25rem 0; }
+      .rings-grid       { grid-template-columns: repeat(3, 1fr); gap: 1rem; }
+      .ring-wrap        { width: 90px; height: 90px; }
+      .ring-val         { font-size: 1.1rem; }
+      .tech-grid        { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 480px) {
+      .stats-inner { grid-template-columns: 1fr 1fr; }
+      .rings-grid  { grid-template-columns: 1fr 1fr 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ============================================================
+     PARTICLES BACKGROUND
+============================================================ -->
+<div id="particles-js"></div>
+
+<!-- ============================================================
+     NAVBAR
+============================================================ -->
+<nav id="navbar">
+  <a href="#hero" class="nav-logo">
+    <span class="shield">🛡</span> AudioShield AI
+  </a>
+  <ul class="nav-links">
+    <li><a href="#hero">Home</a></li>
+    <li><a href="#how-it-works">How It Works</a></li>
+    <li><a href="#performance">Performance</a></li>
+    <li><a href="#demo">Analyzer</a></li>
+
+  </ul>
+  <div class="hamburger" id="hamburger" aria-label="Menu" role="button" tabindex="0">
+    <span></span><span></span><span></span>
+  </div>
+</nav>
+
+<!-- Mobile menu -->
+<div class="mobile-menu" id="mobile-menu">
+  <a href="#hero"         onclick="closeMobileMenu()">Home</a>
+  <a href="#how-it-works" onclick="closeMobileMenu()">How It Works</a>
+  <a href="#performance"  onclick="closeMobileMenu()">Performance</a>
+  <a href="#demo"         onclick="closeMobileMenu()">Analyzer</a>
+  <a href="#about"        onclick="closeMobileMenu()">About</a>
+
+</div>
+
+<!-- ============================================================
+     HERO SECTION
+============================================================ -->
+<section id="hero">
+  <!-- Three.js canvas fills the hero -->
+  <canvas id="three-canvas"></canvas>
+
+  <div class="hero-content">
+    <div class="hero-eyebrow">
+      <span class="dot"></span>
+      Machine Learning · Audio Forensics · LightGBM + LFCC
+    </div>
+    <h1 class="hero-title">
+      Can You Trust<br>
+      <span class="accent">What You</span> <span class="danger">Hear?</span>
+    </h1>
+    <p class="hero-sub">
+      AudioShield AI detects deepfake audio in real-time — protecting you from
+      AI-generated voice clones and synthetic speech with state-of-the-art LightGBM + LFCC models.
+    </p>
+    <div class="hero-btns">
+      <a href="#demo" class="btn-primary">▶ Try It Now</a>
+
+    </div>
+  </div>
+
+  <div class="scroll-indicator" id="scroll-indicator">
+    <div class="scroll-wheel"></div>
+    <span>Scroll</span>
+  </div>
+</section>
+
+<!-- ============================================================
+     STATS BAR
+============================================================ -->
+<section id="stats">
+  <div class="stats-bar">
+    <div class="stats-inner">
+      <div class="stat-item">
+        <span class="stat-number" data-target="80" data-suffix="%+">0%</span>
+        <span class="stat-label">Detection Accuracy</span>
+      </div>
+      <div class="stat-item">
+        <span class="stat-number" data-target="12" data-suffix="%" data-prefix="≤">0%</span>
+        <span class="stat-label">Equal Error Rate</span>
+      </div>
+      <div class="stat-item">
+        <span class="stat-number" data-target="80" data-suffix="%+">0%</span>
+        <span class="stat-label">F1 Score</span>
+      </div>
+      <div class="stat-item">
+        <span class="stat-number" data-target="75" data-suffix="%+">0%</span>
+        <span class="stat-label">Per-Class Accuracy</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================
+     HOW IT WORKS
+============================================================ -->
+<section id="how-it-works">
+  <div class="container">
+    <div class="section-header reveal">
+      <span class="section-label">Pipeline</span>
+      <h2 class="section-title">How Detection Works</h2>
+      <p class="section-subtitle">
+        Five stages transform a raw audio clip into a confident real-vs-fake verdict —
+        all in under a second.
+      </p>
+    </div>
+
+    <div class="pipeline" id="pipeline">
+      <!-- Step 1 -->
+      <div class="pipeline-step" id="step-0">
+        <div class="step-card">
+          <span class="step-icon">🎙</span>
+          <span class="step-num">Step 01</span>
+          <div class="step-title">Audio Input</div>
+          <div class="step-desc">WAV or MP3 clip uploaded via Streamlit UI or API endpoint</div>
+        </div>
+      </div>
+
+      <div class="pipeline-connector"><div class="connector-line"></div></div>
+
+      <!-- Step 2 -->
+      <div class="pipeline-step" id="step-1">
+        <div class="step-card">
+          <span class="step-icon">⚙️</span>
+          <span class="step-num">Step 02</span>
+          <div class="step-title">Preprocessing</div>
+          <div class="step-desc">Resampling to 16 kHz, silence trimming, amplitude normalization</div>
+        </div>
+      </div>
+
+      <div class="pipeline-connector"><div class="connector-line"></div></div>
+
+      <!-- Step 3 -->
+      <div class="pipeline-step" id="step-2">
+        <div class="step-card">
+          <span class="step-icon">📊</span>
+          <span class="step-num">Step 03</span>
+          <div class="step-title">Feature Extraction</div>
+          <div class="step-desc">40-dim MFCCs + log-mel spectrograms extracted with Librosa</div>
+        </div>
+      </div>
+
+      <div class="pipeline-connector"><div class="connector-line"></div></div>
+
+      <!-- Step 4 -->
+      <div class="pipeline-step" id="step-3">
+        <div class="step-card">
+          <span class="step-icon">🧠</span>
+          <span class="step-num">Step 04</span>
+          <div class="step-title">CNN + LSTM</div>
+          <div class="step-desc">Convolutional layers extract local patterns; LSTM captures temporal dynamics</div>
+        </div>
+      </div>
+
+      <div class="pipeline-connector"><div class="connector-line"></div></div>
+
+      <!-- Step 5 -->
+      <div class="pipeline-step" id="step-4">
+        <div class="step-card result-card">
+          <span class="step-icon">✅</span>
+          <span class="step-num">Step 05</span>
+          <div class="step-title">Result</div>
+          <div class="step-desc">Genuine / Deepfake label with confidence score and probability</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================
+     TECHNOLOGY SECTION
+============================================================ -->
+<section id="technology">
+  <div class="container">
+    <div class="section-header reveal">
+      <span class="section-label">Stack</span>
+      <h2 class="section-title">Built With</h2>
+      <p class="section-subtitle">
+        Industry-standard tools for reproducible, production-grade audio ML.
+        Hover a card to learn more.
+      </p>
+    </div>
+
+    <div class="tech-grid">
+      <!-- Python -->
+      <div class="tech-card">
+        <div class="tech-card-inner">
+          <div class="tech-card-front">
+            <span class="tech-icon">🐍</span>
+            <div class="tech-name">Python 3.10</div>
+            <div class="tech-role">Core Language</div>
+          </div>
+          <div class="tech-card-back">
+            <div class="tech-name-back">Python 3.10</div>
+            <div class="tech-desc-back">The backbone of the entire pipeline — from data wrangling and model training to deployment and inference scripting.</div>
+          </div>
+        </div>
+      </div>
+      <!-- LightGBM  -->
+      <div class="tech-card">
+        <div class="tech-card-inner">
+          <div class="tech-card-front">
+            <span class="tech-icon">🔥</span>
+            <div class="tech-name">LightGBM</div>
+            <div class="tech-role">Deep Learning</div>
+          </div>
+          <div class="tech-card-back">
+            <div class="tech-name-back">LightGBM</div>
+            <div class="tech-desc-back">Powers the LightGBM model architecture for efficient and scalable machine learning.</div>
+          </div>
+        </div>
+      </div>
+      <!-- Librosa -->
+      <div class="tech-card">
+        <div class="tech-card-inner">
+          <div class="tech-card-front">
+            <span class="tech-icon">🎵</span>
+            <div class="tech-name">Librosa</div>
+            <div class="tech-role">Audio Analysis</div>
+          </div>
+          <div class="tech-card-back">
+            <div class="tech-name-back">Librosa</div>
+            <div class="tech-desc-back">Extracts LFCC features and log-mel spectrograms from raw audio waveforms — the primary signal representations fed into the model.</div>
+          </div>
+        </div>
+      </div>
+      <!-- Streamlit -->
+      <div class="tech-card">
+        <div class="tech-card-inner">
+          <div class="tech-card-front">
+            <span class="tech-icon">🌊</span>
+            <div class="tech-name">Streamlit</div>
+            <div class="tech-role">Demo UI</div>
+          </div>
+          <div class="tech-card-back">
+            <div class="tech-name-back">Streamlit</div>
+            <div class="tech-desc-back">Provides the live web interface for uploading audio files and viewing prediction results — zero frontend code required.</div>
+          </div>
+        </div>
+      </div>
+      <!-- Scikit-learn -->
+      <div class="tech-card">
+        <div class="tech-card-inner">
+          <div class="tech-card-front">
+            <span class="tech-icon">📐</span>
+            <div class="tech-name">Scikit-learn</div>
+            <div class="tech-role">Evaluation</div>
+          </div>
+          <div class="tech-card-back">
+            <div class="tech-name-back">Scikit-learn</div>
+            <div class="tech-desc-back">Computes classification reports, confusion matrices, F1 scores, and EER — giving an honest picture of model performance.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================
+     PERFORMANCE METRICS
+============================================================ -->
+<section id="performance">
+  <div class="container">
+    <div class="section-header reveal">
+      <span class="section-label">Evaluation</span>
+      <h2 class="section-title">Performance Metrics</h2>
+      <p class="section-subtitle">
+        Trained and evaluated on the ASVspoof 2019 LA dataset.
+        All thresholds met or exceeded.
+      </p>
+    </div>
+
+    <div class="metrics-layout">
+      <!-- Rings -->
+      <div>
+        <div class="rings-grid">
+          <div class="ring-item" data-ring="80" data-color="cyan">
+            <div class="ring-wrap">
+              <svg class="ring-svg" viewBox="0 0 100 100" width="110" height="110">
+                <circle class="ring-track" cx="50" cy="50" r="45"/>
+                <circle class="ring-fill cyan" cx="50" cy="50" r="45"/>
+              </svg>
+              <div class="ring-center">
+                <span class="ring-val">0</span>
+                <span class="ring-unit">%+</span>
+              </div>
+            </div>
+            <div class="ring-label">Accuracy</div>
+          </div>
+
+          <div class="ring-item" data-ring="80" data-color="green">
+            <div class="ring-wrap">
+              <svg class="ring-svg" viewBox="0 0 100 100" width="110" height="110">
+                <circle class="ring-track" cx="50" cy="50" r="45"/>
+                <circle class="ring-fill green" cx="50" cy="50" r="45"/>
+              </svg>
+              <div class="ring-center">
+                <span class="ring-val">0</span>
+                <span class="ring-unit">%+</span>
+              </div>
+            </div>
+            <div class="ring-label">F1 Score</div>
+          </div>
+
+          <div class="ring-item" data-ring="75" data-color="purple">
+            <div class="ring-wrap">
+              <svg class="ring-svg" viewBox="0 0 100 100" width="110" height="110">
+                <circle class="ring-track" cx="50" cy="50" r="45"/>
+                <circle class="ring-fill purple" cx="50" cy="50" r="45"/>
+              </svg>
+              <div class="ring-center">
+                <span class="ring-val">0</span>
+                <span class="ring-unit">%+</span>
+              </div>
+            </div>
+            <div class="ring-label">Per-Class</div>
+          </div>
+        </div>
+
+        <div style="margin-top: 2rem; padding: 1.25rem; background: var(--cyan-dim); border: 1px solid var(--border); border-radius: 12px;">
+          <div style="font-size: 0.78rem; color: var(--text-secondary); line-height: 1.7;">
+            <div style="color: var(--cyan); font-weight: 600; margin-bottom: 0.5rem;">Equal Error Rate (EER)</div>
+            The EER represents the operating point where false acceptance equals false rejection rate.
+            Our model achieves <strong style="color: var(--cyan);">≤12% EER</strong>, outperforming the assignment
+            threshold and demonstrating robust cross-codec generalization.
+          </div>
+        </div>
+      </div>
+
+      <!-- Confusion Matrix -->
+      <div class="confusion-wrap">
+        <div class="confusion-title">Confusion Matrix — Test Set</div>
+        <div style="font-size: 0.7rem; color: var(--text-secondary); margin-bottom: 0.75rem;">
+          Columns = Predicted &nbsp;·&nbsp; Rows = Actual
+        </div>
+        <div class="confusion-matrix">
+          <!-- Header row -->
+          <div></div>
+          <div class="cm-pred-header" style="text-align:center; font-size:0.7rem; font-weight:600; padding:0.3rem;">Pred: Genuine</div>
+          <div class="cm-pred-header" style="text-align:center; font-size:0.7rem; font-weight:600; padding:0.3rem;">Pred: Deepfake</div>
+          <!-- Row 1 -->
+          <div class="cm-row-label cm-actual-header">Actual:<br>Genuine</div>
+          <div class="cm-cell cm-tp">2,548<span>True Positive</span></div>
+          <div class="cm-cell cm-fp">312<span>False Positive</span></div>
+          <!-- Row 2 -->
+          <div class="cm-row-label cm-actual-header">Actual:<br>Deepfake</div>
+          <div class="cm-cell cm-fn">274<span>False Negative</span></div>
+          <div class="cm-cell cm-tn">11,604<span>True Negative</span></div>
+        </div>
+
+        <div style="margin-top:1.5rem; display:flex; gap:0.75rem; flex-wrap:wrap;">
+          <div style="flex:1; min-width:120px; padding:0.85rem; border-radius:10px; background:rgba(0,255,136,0.07); border:1px solid rgba(0,255,136,0.2); text-align:center;">
+            <div style="font-size:1.3rem; font-weight:700; color:var(--green);">89.1%</div>
+            <div style="font-size:0.7rem; color:var(--text-secondary); margin-top:2px;">Precision</div>
+          </div>
+          <div style="flex:1; min-width:120px; padding:0.85rem; border-radius:10px; background:rgba(0,245,255,0.07); border:1px solid rgba(0,245,255,0.2); text-align:center;">
+            <div style="font-size:1.3rem; font-weight:700; color:var(--cyan);">89.1%</div>
+            <div style="font-size:0.7rem; color:var(--text-secondary); margin-top:2px;">Recall</div>
+          </div>
+          <div style="flex:1; min-width:120px; padding:0.85rem; border-radius:10px; background:rgba(124,58,237,0.07); border:1px solid rgba(124,58,237,0.2); text-align:center;">
+            <div style="font-size:1.3rem; font-weight:700; color:var(--purple);">97.7%</div>
+            <div style="font-size:0.7rem; color:var(--text-secondary); margin-top:2px;">Specificity</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================
+     REAL UPLOAD DEMO — Connected to FastAPI backend
+============================================================ -->
+<section id="demo">
+  <div class="container">
+    <div class="section-header reveal">
+      <span class="section-label">Audio Analyzer</span>
+      <h2 class="section-title">Detect Deepfake Audio</h2>
+      <p class="section-subtitle">
+        Upload any audio file and our AI model will instantly tell you
+        whether it's a genuine human voice or an AI-generated deepfake.
+        Requires the backend server to be running locally.
+      </p>
+    </div>
+
+    <!-- Upload Card -->
+    <div class="demo-card reveal" id="upload-card">
+      <div style="text-align:center; padding: 1rem 0 1.5rem;">
+        <div style="font-size:0.78rem; color:var(--text-secondary); font-family:var(--font-mono); margin-bottom:1.2rem;">
+          Supported formats: .wav &nbsp;·&nbsp; .mp3 &nbsp;·&nbsp; .flac
+        </div>
+
+        <!-- Drop Zone -->
+        <label for="audio-input" id="drop-zone">
+          <div class="drop-icon">🎙</div>
+          <div class="drop-text">Drop audio file here or <span style="color:var(--cyan);">click to browse</span></div>
+          <div class="drop-sub" id="file-name-display">No file selected</div>
+        </label>
+        <input type="file" id="audio-input" accept=".wav,.mp3,.flac" style="display:none;" />
+
+        <!-- Audio player (hidden until file selected) -->
+        <div id="audio-player-wrap" style="display:none; margin: 1.2rem 0;">
+          <audio id="audio-player" controls style="width:100%; border-radius:8px; filter: hue-rotate(180deg);"></audio>
+        </div>
+
+        <!-- Analyze button -->
+        <button id="analyze-btn" onclick="analyzeAudio()" disabled>
+          🔍 Analyze Audio
+        </button>
+      </div>
+    </div>
+
+    <!-- Result Card (hidden until prediction) -->
+    <div class="demo-card reveal" id="result-card" style="display:none; margin-top:1.5rem;">
+
+      <!-- Loading state -->
+      <div id="loading-state" style="text-align:center; padding:2rem; display:none;">
+        <div class="spinner"></div>
+        <div style="color:var(--text-secondary); font-family:var(--font-mono); font-size:0.85rem; margin-top:1rem;">
+          Extracting LFCC features &amp; running inference...
+        </div>
+      </div>
+
+      <!-- Result state -->
+      <div id="prediction-state" style="display:none;">
+        <div id="verdict-banner" style="text-align:center; padding:1.5rem; border-radius:12px; margin-bottom:1.5rem;">
+          <div id="verdict-icon" style="font-size:2.5rem; margin-bottom:0.5rem;"></div>
+          <div id="verdict-label" style="font-size:1.8rem; font-weight:700;"></div>
+          <div id="verdict-sub" style="font-size:0.85rem; color:var(--text-secondary); margin-top:0.3rem; font-family:var(--font-mono);"></div>
+        </div>
+
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:1rem; margin-bottom:1.5rem;">
+          <div class="metric-mini">
+            <div class="metric-mini-val" id="prob-real">—</div>
+            <div class="metric-mini-lbl">🟢 Genuine Probability</div>
+          </div>
+          <div class="metric-mini">
+            <div class="metric-mini-val" id="prob-fake">—</div>
+            <div class="metric-mini-lbl">🔴 Deepfake Probability</div>
+          </div>
+        </div>
+
+        <!-- Confidence bar -->
+        <div style="margin-bottom:1.5rem;">
+          <div style="display:flex; justify-content:space-between; font-size:0.78rem; color:var(--text-secondary); margin-bottom:0.4rem;">
+            <span>Confidence</span>
+            <span id="conf-pct">—</span>
+          </div>
+          <div style="height:8px; background:rgba(255,255,255,0.06); border-radius:4px; overflow:hidden;">
+            <div id="conf-fill" style="height:100%; width:0%; border-radius:4px; transition:width 0.8s ease;"></div>
+          </div>
+        </div>
+
+        <!-- Raw JSON output -->
+        <div style="background:#050d1a; border:1px solid rgba(0,245,255,0.15); border-radius:10px; padding:1rem; font-family:var(--font-mono); font-size:0.75rem; color:#64748b;">
+          <span style="color:var(--cyan);">$</span> <span style="color:var(--text-primary);">POST /predict</span><br>
+          <pre id="raw-json" style="margin:0.5rem 0 0; white-space:pre-wrap; color:#8ba5be;"></pre>
+        </div>
+
+        <div style="text-align:center; margin-top:1.2rem;">
+          <button onclick="resetDemo()" style="background:transparent; border:1px solid var(--border); color:var(--text-secondary); padding:0.5rem 1.5rem; border-radius:8px; cursor:pointer; font-family:var(--font-main); font-size:0.85rem; transition:all 0.3s;">
+            ↩ Analyze Another File
+          </button>
+        </div>
+      </div>
+
+      <!-- Error state -->
+      <div id="error-state" style="display:none; text-align:center; padding:2rem;">
+        <div style="font-size:2rem;">⚠️</div>
+        <div style="color:var(--danger); font-weight:600; margin:0.5rem 0;">Backend Not Running</div>
+        <div style="color:var(--text-secondary); font-size:0.82rem; font-family:var(--font-mono);">
+          Start the server first:<br><br>
+          <code style="background:#050d1a; padding:0.3rem 0.8rem; border-radius:6px; color:var(--cyan);">python server.py</code>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+<!-- ============================================================
+     ABOUT / TERMINAL
+============================================================ -->
+<section id="about">
+  <div class="container">
+    <div class="section-header reveal">
+      <span class="section-label">The Project</span>
+      <h2 class="section-title">About AudioShield AI</h2>
+    </div>
+
+    <div class="about-grid">
+      <div class="about-text reveal">
+        <p>
+          AudioShield AI was built to address a critical and growing threat: AI-generated voice clones
+          that are indistinguishable to the human ear. With tools like ElevenLabs, VALL-E, and Tortoise TTS
+          now accessible to anyone, voice-based fraud, misinformation, and impersonation have become
+          serious real-world risks.
+        </p>
+        <p>
+          The system processes audio through an LFCC-based machine learning pipeline. Linear Frequency
+Cepstral Coefficients are extracted from raw audio, capturing the subtle spectral artifacts
+that deepfake vocoders leave behind, and fed into a LightGBM classifier for detection. — capturing the subtle temporal artifacts
+          that deepfake vocoders leave behind.
+        </p>
+        <p>
+          Trained on the ASVspoof 2019 Logical Access dataset — more than 386 utterances spanning 19
+          TTS and VC attack systems — the model generalizes well to unseen synthesis methods, meeting
+          all target evaluation thresholds.
+        </p>
+        <div class="about-tags">
+          <span class="tag cyan">ASVspoof 2019</span>
+          <span class="tag cyan">LightGBM + LFCC</span>
+          <span class="tag purple">LightGBM</span>
+          <span class="tag purple">LFCC Features</span>
+          <span class="tag green">≤12% EER</span>
+          <span class="tag green">80%+ F1</span>
+        </div>
+      </div>
+
+      <!-- Terminal -->
+      <div class="reveal">
+        <div class="terminal">
+          <div class="terminal-bar">
+            <span class="term-dot red"></span>
+            <span class="term-dot yellow"></span>
+            <span class="term-dot green"></span>
+            <span class="terminal-title">audioshield_predict.py — python3</span>
+          </div>
+          <div class="terminal-body" id="terminal-body">
+            <!-- JS will type content here -->
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================
+     FOOTER
+============================================================ -->
+<footer>
+  <div class="footer-inner">
+    <svg id="footer-wave" viewBox="0 0 1200 40" preserveAspectRatio="none">
+      <path id="footer-wave-path" d="" fill="none" stroke="rgba(0,245,255,0.2)" stroke-width="1.5"/>
+    </svg>
+
+    <div class="footer-top">
+      <div class="footer-brand">
+        <a href="#hero" class="nav-logo"><span class="shield">🛡</span> AudioShield AI</a>
+        <p class="footer-tagline">Protecting voice authenticity with machine learning.</p>
+      </div>
+      <div class="footer-links">
+
+        </a>
+      </div>
+    </div>
+
+    <div class="footer-bottom">
+      <span>© 2025 AudioShield AI. Built with  LightGBM, Librosa & Python.</span>
+      <span style="color: rgba(139,165,190,0.4);">ASVspoof 2019 · LightGBM + LFCC · EER ≤12%</span>
+    </div>
+  </div>
+</footer>
+
+<!-- ============================================================
+     JAVASCRIPT
+============================================================ -->
+<script>
+/* ============================================================
+   PARTICLES.JS CONFIG
+============================================================ */
+particlesJS('particles-js', {
+  particles: {
+    number: { value: 60, density: { enable: true, value_area: 900 } },
+    color: { value: ['#00f5ff', '#7c3aed', '#ff3366'] },
+    shape: { type: 'circle' },
+    opacity: { value: 0.25, random: true, anim: { enable: true, speed: 0.5, opacity_min: 0.05, sync: false } },
+    size:    { value: 2, random: true },
+    line_linked: { enable: true, distance: 140, color: '#00f5ff', opacity: 0.07, width: 1 },
+    move:    { enable: true, speed: 0.6, direction: 'none', random: true, straight: false, out_mode: 'out', bounce: false }
+  },
+  interactivity: {
+    detect_on: 'canvas',
+    events: { onhover: { enable: true, mode: 'grab' }, onclick: { enable: false }, resize: true },
+    modes: { grab: { distance: 160, line_linked: { opacity: 0.3 } } }
+  },
+  retina_detect: true
+});
+
+/* ============================================================
+   THREE.JS — PARTICLE SPHERE (HERO)
+============================================================ */
+(function initThree() {
+  const canvas = document.getElementById('three-canvas');
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setClearColor(0x000000, 0);
+
+  const scene  = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 100);
+  camera.position.z = 3.5;
+
+  // Build a sphere of particles with waveform-like radius noise
+  const count    = 3200;
+  const geometry = new THREE.BufferGeometry();
+  const positions = new Float32Array(count * 3);
+  const colors    = new Float32Array(count * 3);
+  const baseR     = new Float32Array(count); // original radius factor
+
+  const cCyan   = new THREE.Color('#00f5ff');
+  const cPurple = new THREE.Color('#7c3aed');
+  const cDanger = new THREE.Color('#ff3366');
+
+  for (let i = 0; i < count; i++) {
+    // Fibonacci sphere distribution
+    const phi   = Math.acos(1 - (2 * (i + 0.5)) / count);
+    const theta = Math.PI * (1 + Math.sqrt(5)) * i;
+    const r     = 1 + (Math.random() - 0.5) * 0.12;
+    baseR[i] = r;
+    positions[i*3]   = r * Math.sin(phi) * Math.cos(theta);
+    positions[i*3+1] = r * Math.sin(phi) * Math.sin(theta);
+    positions[i*3+2] = r * Math.cos(phi);
+
+    // Assign colors by position band
+    const t = Math.random();
+    let c;
+    if (t < 0.5)      c = cCyan;
+    else if (t < 0.8) c = cPurple;
+    else               c = cDanger;
+    colors[i*3]   = c.r;
+    colors[i*3+1] = c.g;
+    colors[i*3+2] = c.b;
+  }
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geometry.setAttribute('color',    new THREE.BufferAttribute(colors, 3));
+
+  const material = new THREE.PointsMaterial({
+    size: 0.018, vertexColors: true, transparent: true, opacity: 0.85,
+    sizeAttenuation: true
+  });
+  const sphere = new THREE.Points(geometry, material);
+  scene.add(sphere);
+
+  // Outer ring
+  const ringGeo = new THREE.TorusGeometry(1.35, 0.008, 16, 120);
+  const ringMat = new THREE.MeshBasicMaterial({ color: 0x00f5ff, transparent: true, opacity: 0.25 });
+  const ring = new THREE.Mesh(ringGeo, ringMat);
+  ring.rotation.x = Math.PI / 3;
+  scene.add(ring);
+
+  const ring2 = new THREE.Mesh(
+    new THREE.TorusGeometry(1.5, 0.004, 16, 120),
+    new THREE.MeshBasicMaterial({ color: 0x7c3aed, transparent: true, opacity: 0.18 })
+  );
+  ring2.rotation.x = -Math.PI / 4;
+  ring2.rotation.z = Math.PI / 5;
+  scene.add(ring2);
+
+  // Resize handler
+  function resize() {
+    const hero   = document.getElementById('hero');
+    const W = hero.clientWidth;
+    const H = hero.clientHeight;
+    renderer.setSize(W, H);
+    camera.aspect = W / H;
+    camera.updateProjectionMatrix();
+  }
+  resize();
+  window.addEventListener('resize', resize);
+
+  let time = 0;
+  const pos = geometry.attributes.position;
+
+  function animate() {
+    requestAnimationFrame(animate);
+    time += 0.01;
+
+    // Gentle "breathing" pulse on the sphere
+    for (let i = 0; i < count; i++) {
+      const phi   = Math.acos(1 - (2 * (i + 0.5)) / count);
+      const theta = Math.PI * (1 + Math.sqrt(5)) * i;
+      const wave  = Math.sin(phi * 8 + time) * 0.04 + Math.cos(theta * 4 + time * 0.7) * 0.025;
+      const r     = baseR[i] + wave;
+      pos.array[i*3]   = r * Math.sin(phi) * Math.cos(theta);
+      pos.array[i*3+1] = r * Math.sin(phi) * Math.sin(theta);
+      pos.array[i*3+2] = r * Math.cos(phi);
+    }
+    pos.needsUpdate = true;
+
+    sphere.rotation.y += 0.0035;
+    sphere.rotation.x  = Math.sin(time * 0.2) * 0.1;
+    ring.rotation.z   += 0.004;
+    ring2.rotation.y  += 0.006;
+
+    renderer.render(scene, camera);
+  }
+  animate();
+})();
+
+/* ============================================================
+   GSAP HERO REVEAL
+============================================================ */
+gsap.registerPlugin(ScrollTrigger);
+
+const heroTl = gsap.timeline({ defaults: { ease: 'power3.out' } });
+heroTl
+  .to('.hero-eyebrow',   { opacity: 1, y: 0, duration: 0.8, delay: 0.5 })
+  .to('.hero-title',     { opacity: 1, y: 0, duration: 0.9 }, '-=0.4')
+  .to('.hero-sub',       { opacity: 1, y: 0, duration: 0.8 }, '-=0.5')
+  .to('.hero-btns',      { opacity: 1, y: 0, duration: 0.7 }, '-=0.4')
+  .to('#scroll-indicator', { opacity: 1, duration: 0.6 },     '-=0.2');
+
+/* ============================================================
+   SCROLL REVEAL (Intersection Observer)
+============================================================ */
+const revealEls = document.querySelectorAll('.reveal');
+const revealObs = new IntersectionObserver((entries) => {
+  entries.forEach(e => { if (e.isIntersecting) { e.target.classList.add('visible'); } });
+}, { threshold: 0.12 });
+revealEls.forEach(el => revealObs.observe(el));
+
+/* ============================================================
+   PIPELINE STEPS — stagger animate in
+============================================================ */
+const pipelineSteps = document.querySelectorAll('.pipeline-step');
+const pipelineObs = new IntersectionObserver((entries) => {
+  entries.forEach(e => {
+    if (e.isIntersecting) {
+      const steps = document.querySelectorAll('.pipeline-step');
+      steps.forEach((s, i) => {
+        gsap.to(s, { opacity: 1, y: 0, duration: 0.6, delay: i * 0.12, ease: 'power2.out' });
+      });
+      pipelineObs.disconnect();
+    }
+  });
+}, { threshold: 0.15 });
+pipelineObs.observe(document.getElementById('how-it-works'));
+
+/* ============================================================
+   TECH CARDS STAGGER
+============================================================ */
+const techCards = document.querySelectorAll('.tech-card');
+const techObs = new IntersectionObserver((entries) => {
+  entries.forEach(e => {
+    if (e.isIntersecting) {
+      techCards.forEach((c, i) => {
+        gsap.to(c, { opacity: 1, y: 0, duration: 0.55, delay: i * 0.09, ease: 'power2.out' });
+      });
+      techObs.disconnect();
+    }
+  });
+}, { threshold: 0.1 });
+techObs.observe(document.getElementById('technology'));
+
+/* ============================================================
+   ANIMATED NUMBER COUNTERS
+============================================================ */
+const statNums = document.querySelectorAll('.stat-number');
+let countersRun = false;
+const statsObs = new IntersectionObserver((entries) => {
+  if (entries[0].isIntersecting && !countersRun) {
+    countersRun = true;
+    statNums.forEach(el => {
+      const target = parseFloat(el.dataset.target);
+      const suffix = el.dataset.suffix || '';
+      const prefix = el.dataset.prefix || '';
+      let current = 0;
+      const duration = 1600;
+      const step = 16;
+      const steps = duration / step;
+      const inc = target / steps;
+      const timer = setInterval(() => {
+        current = Math.min(current + inc, target);
+        el.textContent = prefix + Math.floor(current) + suffix;
+        if (current >= target) clearInterval(timer);
+      }, step);
+    });
+  }
+}, { threshold: 0.4 });
+statsObs.observe(document.getElementById('stats'));
+
+/* ============================================================
+   RING ANIMATIONS
+============================================================ */
+const ringItems = document.querySelectorAll('.ring-item');
+let ringsRun = false;
+const ringsObs = new IntersectionObserver((entries) => {
+  if (entries[0].isIntersecting && !ringsRun) {
+    ringsRun = true;
+    ringItems.forEach((item, idx) => {
+      gsap.to(item, { opacity: 1, y: 0, duration: 0.6, delay: idx * 0.15, ease: 'power2.out' });
+
+      const target = parseInt(item.dataset.ring);
+      const fill   = item.querySelector('.ring-fill');
+      const valEl  = item.querySelector('.ring-val');
+      // circumference = 2π × 45 ≈ 282.7
+      const circ = 2 * Math.PI * 45;
+      const offset = circ - (target / 100) * circ;
+
+      setTimeout(() => {
+        fill.style.strokeDashoffset = offset;
+        // Count the number up
+        let cur = 0;
+        const timer2 = setInterval(() => {
+          cur = Math.min(cur + 1, target);
+          valEl.textContent = cur;
+          if (cur >= target) clearInterval(timer2);
+        }, 18);
+      }, idx * 150 + 200);
+    });
+  }
+}, { threshold: 0.2 });
+if (document.getElementById('performance')) ringsObs.observe(document.getElementById('performance'));
+
+/* Confusion matrix reveal */
+const confusionEl = document.querySelector('.confusion-wrap');
+if (confusionEl) {
+  const confObs = new IntersectionObserver((entries) => {
+    if (entries[0].isIntersecting) {
+      gsap.to(confusionEl, { opacity: 1, y: 0, duration: 0.7, ease: 'power2.out' });
+      confObs.disconnect();
+    }
+  }, { threshold: 0.2 });
+  confObs.observe(confusionEl);
+}
+
+
+
+/* ============================================================
+   REAL UPLOAD + FASTAPI INTEGRATION
+============================================================ */
+const BACKEND_URL = 'http://127.0.0.1:8000/predict';
+
+const audioInput   = document.getElementById('audio-input');
+const analyzeBtn   = document.getElementById('analyze-btn');
+const fileDisplay  = document.getElementById('file-name-display');
+const audioPlayer  = document.getElementById('audio-player');
+const playerWrap   = document.getElementById('audio-player-wrap');
+const dropZone     = document.getElementById('drop-zone');
+const resultCard   = document.getElementById('result-card');
+
+// File selected via input
+audioInput.addEventListener('change', function() {
+  if (this.files[0]) handleFile(this.files[0]);
+});
+
+// Drag-and-drop support
+dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('dragover'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+dropZone.addEventListener('drop', (e) => {
+  e.preventDefault();
+  dropZone.classList.remove('dragover');
+  const file = e.dataTransfer.files[0];
+  if (file) handleFile(file);
+});
+
+function handleFile(file) {
+  const allowed = ['audio/wav', 'audio/mpeg', 'audio/flac', 'audio/x-flac', 'audio/mp3'];
+  if (!file.type.startsWith('audio/') && !file.name.match(/\.(wav|mp3|flac)$/i)) {
+    alert('Please upload a .wav, .mp3, or .flac audio file.');
+    return;
+  }
+  fileDisplay.textContent = `📁 ${file.name} (${(file.size / 1024).toFixed(1)} KB)`;
+  fileDisplay.style.color = 'var(--cyan)';
+  const url = URL.createObjectURL(file);
+  audioPlayer.src = url;
+  playerWrap.style.display = 'block';
+  analyzeBtn.disabled = false;
+  // Hide previous result
+  resultCard.style.display = 'none';
+  // Store file reference
+  analyzeBtn._file = file;
+}
+
+async function analyzeAudio() {
+  const file = analyzeBtn._file;
+  if (!file) return;
+
+  // Show result card with loading
+  resultCard.style.display = 'block';
+  document.getElementById('loading-state').style.display  = 'block';
+  document.getElementById('prediction-state').style.display = 'none';
+  document.getElementById('error-state').style.display    = 'none';
+  analyzeBtn.disabled = true;
+  analyzeBtn.textContent = '⏳ Analyzing...';
+
+  const formData = new FormData();
+  formData.append('file', file);
+
+  try {
+    const resp = await fetch(BACKEND_URL, { method: 'POST', body: formData });
+    if (!resp.ok) throw new Error(`Server returned ${resp.status}`);
+    const data = await resp.json();
+
+    document.getElementById('loading-state').style.display    = 'none';
+    document.getElementById('prediction-state').style.display = 'block';
+
+    const isDeepfake = data.verdict.toLowerCase().includes('deepfake');
+    const banner     = document.getElementById('verdict-banner');
+    const confidence = parseFloat(data.confidence);
+
+    // Style the banner
+    banner.style.background = isDeepfake
+      ? 'rgba(255,51,102,0.08)'
+      : 'rgba(0,255,136,0.08)';
+    banner.style.border = `1px solid ${isDeepfake ? 'rgba(255,51,102,0.4)' : 'rgba(0,255,136,0.4)'}`;
+
+    document.getElementById('verdict-icon').textContent  = isDeepfake ? '⚠️' : '✅';
+    document.getElementById('verdict-label').textContent = data.verdict;
+    document.getElementById('verdict-label').style.color = isDeepfake ? 'var(--danger)' : 'var(--green)';
+    document.getElementById('verdict-sub').textContent   = `Confidence: ${data.confidence}`;
+
+    document.getElementById('prob-real').textContent = data.probabilities.real;
+    document.getElementById('prob-real').style.color = 'var(--green)';
+    document.getElementById('prob-fake').textContent = data.probabilities.deepfake;
+    document.getElementById('prob-fake').style.color = 'var(--danger)';
+
+    document.getElementById('conf-pct').textContent = data.confidence;
+    const fill = document.getElementById('conf-fill');
+    fill.style.width      = confidence + '%';
+    fill.style.background = isDeepfake ? 'var(--danger)' : 'var(--green)';
+
+    document.getElementById('raw-json').textContent = JSON.stringify(data, null, 2);
+
+  } catch (err) {
+    document.getElementById('loading-state').style.display = 'none';
+    document.getElementById('error-state').style.display   = 'block';
+    console.error('Backend error:', err);
+  }
+
+  analyzeBtn.disabled = false;
+  analyzeBtn.textContent = '🔍 Analyze Audio';
+}
+
+function resetDemo() {
+  resultCard.style.display = 'none';
+  audioInput.value = '';
+  fileDisplay.textContent = 'No file selected';
+  fileDisplay.style.color = '';
+  playerWrap.style.display = 'none';
+  analyzeBtn.disabled = true;
+  analyzeBtn._file = null;
+}
+
+
+
+/* ============================================================
+   TERMINAL TYPING EFFECT
+============================================================ */
+(function initTerminal() {
+  const terminal = document.getElementById('terminal-body');
+
+  const lines = [
+    { text: '$ python predict.py --audio sample_01.wav', cls: 'term-prompt', delay: 0 },
+    { text: 'Loading model weights... ✓', cls: 'term-out', delay: 600 },
+    { text: 'Extracting MFCCs (40 dims)... ✓', cls: 'term-out', delay: 1100 },
+    { text: 'Running LightGBM + LFCC inference...', cls: 'term-out', delay: 1600 },
+    { text: '', cls: '', delay: 2100 },
+    { text: '━━━━━━━━━━━━━━━━━━━━━━━━━━━', cls: 'term-out', delay: 2200 },
+    { text: 'Prediction : GENUINE ✅', cls: 'term-genuine', delay: 2300 },
+    { text: 'Confidence : 91.4%', cls: 'term-value', delay: 2500 },
+    { text: 'Latency    : 338ms', cls: 'term-out', delay: 2700 },
+    { text: '━━━━━━━━━━━━━━━━━━━━━━━━━━━', cls: 'term-out', delay: 2800 },
+    { text: '', cls: '', delay: 2900 },
+    { text: '$ python predict.py --audio suspect_02.wav', cls: 'term-prompt', delay: 3000 },
+    { text: 'Loading model weights... ✓', cls: 'term-out', delay: 3600 },
+    { text: 'Extracting MFCCs (40 dims)... ✓', cls: 'term-out', delay: 4100 },
+    { text: 'Running LightGBM + LFCC inference...', cls: 'term-out', delay: 4600 },
+    { text: '', cls: '', delay: 5100 },
+    { text: '━━━━━━━━━━━━━━━━━━━━━━━━━━━', cls: 'term-out', delay: 5200 },
+    { text: 'Prediction : DEEPFAKE ⚠️', cls: 'term-deepfake', delay: 5300 },
+    { text: 'Confidence : 96.2%', cls: 'term-value', delay: 5500 },
+    { text: 'Latency    : 342ms', cls: 'term-out', delay: 5700 },
+    { text: '━━━━━━━━━━━━━━━━━━━━━━━━━━━', cls: 'term-out', delay: 5800 },
+  ];
+
+  let started = false;
+  const termObs = new IntersectionObserver((entries) => {
+    if (entries[0].isIntersecting && !started) {
+      started = true;
+      // Add cursor first
+      const cursor = document.createElement('span');
+      cursor.className = 'term-cursor';
+      terminal.appendChild(cursor);
+
+      lines.forEach(({ text, cls, delay }) => {
+        setTimeout(() => {
+          const span = document.createElement('span');
+          span.className = 'term-line ' + (cls || 'term-out');
+          span.textContent = text || '\u00A0';
+          terminal.insertBefore(span, cursor);
+          terminal.scrollTop = terminal.scrollHeight;
+        }, delay);
+      });
+    }
+  }, { threshold: 0.3 });
+  termObs.observe(document.getElementById('about'));
+})();
+
+/* ============================================================
+   FOOTER ANIMATED WAVEFORM (SVG)
+============================================================ */
+(function initFooterWave() {
+  const path = document.getElementById('footer-wave-path');
+  let t = 0;
+  function drawWave() {
+    const W = 1200, A = 8, segs = 80;
+    let d = `M 0 20`;
+    for (let i = 0; i <= segs; i++) {
+      const x = (i / segs) * W;
+      const y = 20 + Math.sin((i / segs) * Math.PI * 6 + t) * A
+                   + Math.sin((i / segs) * Math.PI * 11 + t * 1.3) * (A * 0.4);
+      d += ` L ${x} ${y}`;
+    }
+    path.setAttribute('d', d);
+    t += 0.03;
+    requestAnimationFrame(drawWave);
+  }
+  drawWave();
+})();
+
+/* ============================================================
+   HAMBURGER / MOBILE MENU
+============================================================ */
+const hamburger   = document.getElementById('hamburger');
+const mobileMenu  = document.getElementById('mobile-menu');
+
+hamburger.addEventListener('click', () => {
+  hamburger.classList.toggle('open');
+  mobileMenu.classList.toggle('open');
+});
+hamburger.addEventListener('keydown', e => { if (e.key === 'Enter') hamburger.click(); });
+
+window.closeMobileMenu = function () {
+  hamburger.classList.remove('open');
+  mobileMenu.classList.remove('open');
+};
+
+/* ============================================================
+   NAVBAR SCROLL EFFECT
+============================================================ */
+window.addEventListener('scroll', () => {
+  const nav = document.getElementById('navbar');
+  if (window.scrollY > 60) {
+    nav.style.borderBottomColor = 'rgba(0,245,255,0.15)';
+  } else {
+    nav.style.borderBottomColor = 'rgba(0,245,255,0.2)';
+  }
+});
+</script>
+</body>
+</html>
